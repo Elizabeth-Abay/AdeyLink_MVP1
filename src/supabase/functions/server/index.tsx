@@ -127,6 +127,47 @@ app.get("/make-server-75c53d23/user/:userId", async (c) => {
 
 // ========== CATEGORY & SELLER ENDPOINTS ==========
 
+// Become a seller endpoint
+app.post("/make-server-75c53d23/become-seller", async (c) => {
+  try {
+    const userId = await getAuthenticatedUser(c.req.header('Authorization'));
+    if (!userId) {
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+
+    const body = await c.req.json();
+    const { businessName, businessDescription, businessCategory, businessPhone, businessAddress, businessLicense, bankAccount } = body;
+    
+    // Get current user data
+    const user = await kv.get(`user:${userId}`);
+    if (!user) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+    
+    // Update user to be a seller with business info
+    const updatedUser = {
+      ...user,
+      isSeller: true,
+      businessInfo: {
+        businessName,
+        businessDescription,
+        businessCategory,
+        businessPhone,
+        businessAddress,
+        businessLicense: businessLicense || '',
+        bankAccount: bankAccount || '',
+        createdAt: new Date().toISOString()
+      }
+    };
+    
+    await kv.set(`user:${userId}`, updatedUser);
+    return c.json({ success: true, user: updatedUser });
+  } catch (error: any) {
+    console.error('Become seller error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
 // Get sellers by category
 app.get("/make-server-75c53d23/category/:category/sellers", async (c) => {
   try {
@@ -212,7 +253,7 @@ app.post("/make-server-75c53d23/products", async (c) => {
     }
 
     const body = await c.req.json();
-    const { title, description, price, category, images, available } = body;
+    const { title, description, price, category, images, videos, available } = body;
     
     const productId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const product = {
@@ -223,6 +264,7 @@ app.post("/make-server-75c53d23/products", async (c) => {
       price,
       category,
       images: images || [],
+      videos: videos || [],
       available: available !== false,
       createdAt: new Date().toISOString()
     };

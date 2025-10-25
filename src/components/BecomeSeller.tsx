@@ -6,6 +6,7 @@ import { Label } from './ui/label'
 import { Textarea } from './ui/textarea'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card'
 import { projectId, publicAnonKey } from '../utils/supabase/info'
+import { toast } from 'sonner'
 
 interface BecomeSellerProps {
   onClose: () => void
@@ -32,6 +33,11 @@ export function BecomeSeller({ onClose, onSuccess }: BecomeSellerProps) {
     setLoading(true)
 
     try {
+      console.log('Submitting seller form:', {
+        userId: user?.id,
+        ...formData
+      })
+
       const response = await fetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-75c53d23/become-seller`,
         {
@@ -53,15 +59,19 @@ export function BecomeSeller({ onClose, onSuccess }: BecomeSellerProps) {
         }
       )
 
+      console.log('Response status:', response.status)
       const data = await response.json()
+      console.log('Response data:', data)
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to become a seller')
       }
 
+      toast.success('Successfully became a seller!')
       onSuccess()
       onClose()
     } catch (err: any) {
+      console.error('Become seller error:', err)
       setError(err.message || 'Failed to become a seller')
     } finally {
       setLoading(false)

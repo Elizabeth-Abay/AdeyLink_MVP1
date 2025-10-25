@@ -11,8 +11,9 @@ import { Cart } from './components/Cart'
 import { Messaging } from './components/Messaging'
 import { ProductDetail } from './components/ProductDetail'
 import { AdminDashboard } from './components/AdminDashboard'
+import { AdminLogin } from './components/AdminLogin'
 import { Button } from './components/ui/button'
-import { ShoppingCart, MessageCircle, User, LogOut, Moon, Sun, Settings } from 'lucide-react'
+import { ShoppingCart, MessageCircle, User, LogOut, Moon, Sun, Settings, Shield } from 'lucide-react'
 import { Toaster } from './components/ui/sonner'
 
 type View = 
@@ -23,6 +24,7 @@ type View =
   | { type: 'cart' }
   | { type: 'messaging'; userId?: string }
   | { type: 'admin' }
+  | { type: 'admin-login' }
 
 type ProductModal = {
   productId: string
@@ -35,6 +37,7 @@ function AppContent() {
   const [view, setView] = useState<View>({ type: 'home' })
   const [authView, setAuthView] = useState<'login' | 'signup'>('login')
   const [productModal, setProductModal] = useState<ProductModal>(null)
+  const [isAdminMode, setIsAdminMode] = useState(false)
 
   if (loading) {
     return (
@@ -49,10 +52,52 @@ function AppContent() {
 
   // Show auth screens if not logged in
   if (!user) {
+    if (view.type === 'admin-login') {
+      return (
+        <AdminLogin 
+          onSuccess={() => {
+            setIsAdminMode(true)
+            setView({ type: 'admin' })
+          }}
+          onBack={() => setView({ type: 'home' })}
+        />
+      )
+    }
+    
     if (authView === 'login') {
-      return <Login onSignUpClick={() => setAuthView('signup')} />
+      return (
+        <div>
+          <Login onSignUpClick={() => setAuthView('signup')} />
+          <div className="fixed bottom-4 right-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setView({ type: 'admin-login' })}
+              className="bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
+            >
+              <Shield className="w-4 h-4 mr-2" />
+              Admin Login
+            </Button>
+          </div>
+        </div>
+      )
     } else {
-      return <SignUp onLoginClick={() => setAuthView('login')} />
+      return (
+        <div>
+          <SignUp onLoginClick={() => setAuthView('login')} />
+          <div className="fixed bottom-4 right-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setView({ type: 'admin-login' })}
+              className="bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
+            >
+              <Shield className="w-4 h-4 mr-2" />
+              Admin Login
+            </Button>
+          </div>
+        </div>
+      )
     }
   }
 
@@ -129,11 +174,14 @@ function AppContent() {
                 <User className="w-5 h-5" />
               </Button>
               
-              {user?.email === 'admin@adeylink.com' && (
+              {(user?.email === 'admin@adeylink.com' || user?.email === 'admin@hercommerce.com' || user?.email === 'delivery@adeylink.com') && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setView({ type: 'admin' })}
+                  onClick={() => {
+                    setIsAdminMode(true)
+                    setView({ type: 'admin' })
+                  }}
                   title="Admin Dashboard"
                   className={`hover:bg-opacity-80 transition-colors ${
                     theme === 'dark' 
@@ -212,7 +260,10 @@ function AppContent() {
 
       {view.type === 'admin' && (
         <AdminDashboard
-          onClose={() => setView({ type: 'home' })}
+          onBack={() => {
+            setIsAdminMode(false)
+            setView({ type: 'home' })
+          }}
         />
       )}
 

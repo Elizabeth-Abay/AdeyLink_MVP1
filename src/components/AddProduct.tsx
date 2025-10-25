@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { X } from 'lucide-react'
+import React, { useState, useRef } from 'react'
+import { X, Upload, Video, Image as ImageIcon } from 'lucide-react'
 import { projectId } from '../utils/supabase/info'
 import { useAuth } from './AuthContext'
 import { Button } from './ui/button'
@@ -8,7 +8,7 @@ import { Label } from './ui/label'
 import { Textarea } from './ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { Card, CardContent } from './ui/card'
-import { toast } from 'sonner@2.0.3'
+import { toast } from 'sonner'
 
 interface AddProductProps {
   onClose: () => void
@@ -31,10 +31,69 @@ export function AddProduct({ onClose, onSuccess }: AddProductProps) {
     price: '',
     category: '',
     imageUrl: '',
+    videoUrl: '',
     available: true
   })
   const [loading, setLoading] = useState(false)
+  const [uploadingFiles, setUploadingFiles] = useState(false)
+  const [selectedImages, setSelectedImages] = useState<File[]>([])
+  const [selectedVideo, setSelectedVideo] = useState<File | null>(null)
+  const [imagePreviewUrls, setImagePreviewUrls] = useState<string[]>([])
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  const videoInputRef = useRef<HTMLInputElement>(null)
   const { accessToken } = useAuth()
+
+  // Handle image file selection
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || [])
+    const imageFiles = files.filter((file): file is File => file instanceof File && file.type.startsWith('image/'))
+    
+    if (imageFiles.length > 0) {
+      setSelectedImages(prev => [...prev, ...imageFiles])
+      
+      // Create preview URLs
+      const newPreviewUrls = imageFiles.map(file => URL.createObjectURL(file))
+      setImagePreviewUrls(prev => [...prev, ...newPreviewUrls])
+    }
+  }
+
+  // Handle video file selection
+  const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file instanceof File && file.type.startsWith('video/')) {
+      setSelectedVideo(file)
+      setVideoPreviewUrl(URL.createObjectURL(file))
+    }
+  }
+
+  // Remove image
+  const removeImage = (index: number) => {
+    setSelectedImages(prev => prev.filter((_, i) => i !== index))
+    setImagePreviewUrls(prev => {
+      URL.revokeObjectURL(prev[index])
+      return prev.filter((_, i) => i !== index)
+    })
+  }
+
+  // Remove video
+  const removeVideo = () => {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl)
+    }
+    setSelectedVideo(null)
+    setVideoPreviewUrl(null)
+  }
+
+  // Convert files to base64 for upload
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.readAsDataURL(file)
+      reader.onload = () => resolve(reader.result as string)
+      reader.onerror = error => reject(error)
+    })
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -45,7 +104,36 @@ export function AddProduct({ onClose, onSuccess }: AddProductProps) {
     }
 
     setLoading(true)
+    setUploadingFiles(true)
+    
     try {
+      // Convert uploaded files to base64
+      const imageUrls: string[] = []
+      let videoUrl = ''
+      
+      // Process images
+      for (const imageFile of selectedImages) {
+        try {
+          const base64 = await fileToBase64(imageFile)
+          imageUrls.push(base64)
+        } catch (error) {
+          console.error('Error converting image to base64:', error)
+        }
+      }
+      
+      // Process video
+      if (selectedVideo) {
+        try {
+          videoUrl = await fileToBase64(selectedVideo)
+        } catch (error) {
+          console.error('Error converting video to base64:', error)
+        }
+      }
+      
+      // Include manual URLs if provided
+      const allImageUrls = [...imageUrls, ...(formData.imageUrl ? [formData.imageUrl] : [])]
+      const allVideoUrls = [...(videoUrl ? [videoUrl] : []), ...(formData.videoUrl ? [formData.videoUrl] : [])]
+
       const response = await fetch(
         `https://${projectId}.supabase.co/functions/v1/make-server-75c53d23/products`,
         {
@@ -59,7 +147,8 @@ export function AddProduct({ onClose, onSuccess }: AddProductProps) {
             description: formData.description,
             price: parseFloat(formData.price),
             category: formData.category,
-            images: formData.imageUrl ? [formData.imageUrl] : [],
+            images: allImageUrls,
+            videos: allVideoUrls,
             available: formData.available
           })
         }
@@ -78,6 +167,7 @@ export function AddProduct({ onClose, onSuccess }: AddProductProps) {
       toast.error('Failed to add product')
     } finally {
       setLoading(false)
+      setUploadingFiles(false)
     }
   }
 
@@ -136,18 +226,117 @@ export function AddProduct({ onClose, onSuccess }: AddProductProps) {
                 />
               </div>
 
+              {/* Image Upload */}
               <div>
-                <Label htmlFor="imageUrl">Product Image URL (optional)</Label>
-                <Input
-                  id="imageUrl"
-                  type="url"
-                  placeholder="https://example.com/product.jpg"
-                  value={formData.imageUrl}
-                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Add a link to your product image
-                </p>
+                <Label>Product Images</Label>
+                <div className="space-y-3">
+                  {/* Upload Button */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="w-full"
+                  >
+                    <ImageIcon className="w-4 h-4 mr-2" />
+                    Upload Images (JPG, PNG, PDF)
+                  </Button>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    multiple
+                    onChange={handleImageSelect}
+                    className="hidden"
+                  />
+                  
+                  {/* Image Previews */}
+                  {imagePreviewUrls.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {imagePreviewUrls.map((url, index) => (
+                        <div key={index} className="relative">
+                          <img
+                            src={url}
+                            alt={`Preview ${index + 1}`}
+                            className="w-full h-24 object-cover rounded border"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeImage(index)}
+                            className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  
+                  {/* Manual URL Input */}
+                  <div>
+                    <Label htmlFor="imageUrl">Or add image URL (optional)</Label>
+                    <Input
+                      id="imageUrl"
+                      type="url"
+                      placeholder="https://example.com/product.jpg"
+                      value={formData.imageUrl}
+                      onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Video Upload */}
+              <div>
+                <Label>Product Video</Label>
+                <div className="space-y-3">
+                  {/* Upload Button */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="w-full"
+                  >
+                    <Video className="w-4 h-4 mr-2" />
+                    Upload Video (MP4, MOV, AVI)
+                  </Button>
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept="video/*"
+                    onChange={handleVideoSelect}
+                    className="hidden"
+                  />
+                  
+                  {/* Video Preview */}
+                  {videoPreviewUrl && (
+                    <div className="relative">
+                      <video
+                        src={videoPreviewUrl}
+                        controls
+                        className="w-full h-32 object-cover rounded border"
+                      />
+                      <button
+                        type="button"
+                        onClick={removeVideo}
+                        className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+                  
+                  {/* Manual URL Input */}
+                  <div>
+                    <Label htmlFor="videoUrl">Or add video URL (optional)</Label>
+                    <Input
+                      id="videoUrl"
+                      type="url"
+                      placeholder="https://example.com/product.mp4"
+                      value={formData.videoUrl}
+                      onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
+                    />
+                  </div>
+                </div>
               </div>
 
               <div>
@@ -194,10 +383,10 @@ export function AddProduct({ onClose, onSuccess }: AddProductProps) {
               </Button>
               <Button
                 type="submit"
-                disabled={loading}
+                disabled={loading || uploadingFiles}
                 className="flex-1"
               >
-                {loading ? 'Adding...' : 'Add Product'}
+                {loading || uploadingFiles ? 'Adding...' : 'Add Product'}
               </Button>
             </div>
           </form>

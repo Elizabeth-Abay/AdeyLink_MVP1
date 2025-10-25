@@ -1,10 +1,12 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { ArrowLeft, Heart, MessageCircle, Share2, Play, ChevronUp, ChevronDown } from 'lucide-react'
+import { ArrowLeft, Heart, MessageCircle, Share2, Play, ChevronUp, ChevronDown, Volume2, VolumeX, Bookmark, Flag, MoreVertical } from 'lucide-react'
 import { projectId, publicAnonKey } from '../utils/supabase/info'
 import { useAuth } from './AuthContext'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { ImageWithFallback } from './figma/ImageWithFallback'
+import { Badge } from './ui/badge'
+import { Card, CardContent } from './ui/card'
 
 interface Video {
   id: string
@@ -46,10 +48,15 @@ export function VideoFeed({ category, onBack, onSellerClick }: VideoFeedProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [liked, setLiked] = useState(false)
+  const [bookmarked, setBookmarked] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(true)
+  const [showProductInfo, setShowProductInfo] = useState(false)
   const [comments, setComments] = useState<Comment[]>([])
   const [showComments, setShowComments] = useState(false)
   const [newComment, setNewComment] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const { user, accessToken } = useAuth()
 
   useEffect(() => {
